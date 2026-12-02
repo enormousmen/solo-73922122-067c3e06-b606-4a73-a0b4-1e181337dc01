@@ -7,7 +7,7 @@ import os
 from contextlib import asynccontextmanager
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -36,15 +36,20 @@ class ReadyReport(BaseModel):
     token: str
 
 
+class SlowStopRequest(BaseModel):
+    seconds: float = 0.0
+
+
 @app.get("/")
 async def index():
     return {
         "service": "collector-supervisor",
         "endpoints": [
             "GET  /status",
-            "POST /services/{name}/enable",
+            "POST /services/{name}/enable[?wait_reap=true]",
             "POST /services/{name}/disable",
             "POST /services/{name}/kill   (测试辅助：模拟崩溃)",
+            "POST /services/{name}/test/slow-stop  (测试辅助：慢退出钩子)",
             "POST /dependency/fail",
             "POST /dependency/recover",
             "POST /internal/ready         (子进程就绪回调)",
@@ -66,9 +71,15 @@ async def internal_ready(rep: ReadyReport):
 
 
 @app.post("/services/{name}/enable")
-async def enable_service(name: str):
+async def enable_service(name: str, wait_reap: bool = Query(False)):
+    """重新启用服务。
+
+    默认立即受理：若旧实例仍在回收，响应与 /status 均带 ``reaping=true``，
+    新实例只在旧进程退出确认后拉起。``?wait_reap=true`` 时接口在锁外等待
+    旧实例回收确认（受 REAP_CONFIRM_TIMEOUT_SECONDS 限制）后再答复。
+    """
     try:
-        return await sup.set_enabled(name, True)
+        return await sup.set_enabled(name, True, wait_reap=wait_reap)
     except KeyError:
         raise HTTPException(404, f"unknown service: {name}")
 
@@ -90,6 +101,15 @@ async def kill_service(name: str):
     if not killed:
         raise HTTPException(409, f"service not running: {name}")
     return {"service": name, "killed": True}
+
+
+@app.post("/services/{name}/test/slow-stop")
+async def set_slow_stop(name: str, req: SlowStopRequest):
+    """测试辅助：设置慢退出钩子（{"seconds": 12}）；seconds=0 清除。"""
+    try:
+        return await sup.set_slow_stop(name, req.seconds)
+    except KeyError:
+        raise HTTPException(404, f"unknown service: {name}")
 
 
 @app.post("/dependency/fail")

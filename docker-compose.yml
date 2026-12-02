@@ -20,6 +20,12 @@ services:
       TRIAL_TIMEOUT_SECONDS: "20"
       RESTART_DELAY_SECONDS: "1"
       FAIL_THRESHOLD: "3"
+      # 演示慢退出场景时，慢钩子最长 12s；把 SIGTERM 宽限放到 15s，
+      # 避免信号可用的 Docker 环境里 3s 后 SIGKILL 提前截断回收窗口。
+      # 正常快速退出的进程仍在 0.25s 轮询内自行退出，不受影响。
+      STOP_GRACE_SECONDS: "15"
+      KILL_GRACE_SECONDS: "2"
+      REAP_CONFIRM_TIMEOUT_SECONDS: "40"
     volumes:
       - ./logs:/app/logs
     depends_on:

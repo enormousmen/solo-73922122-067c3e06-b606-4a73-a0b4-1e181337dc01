@@ -1,0 +1,22 @@
+# 慢退出复现叠加层：让 collector-a 收到停止指令后延迟 12s 才退出。
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f docker-compose.slow-test.yml up --build
+#   python3 scripts/slow_exit_test.py
+#
+# 说明：
+#   - SLOW_STOP_COLLECTOR_A_SECONDS 由监管器映射为 collector-a 子进程的
+#     SLOW_STOP_SECONDS（仅对 collector-a 生效，b/c 仍即时退出）；
+#   - STOP_GRACE_SECONDS 放宽到 20s：信号可用的环境下，监管器原有的
+#     "SIGTERM 宽限 3s 后 SIGKILL" 升级规则默认会提前杀掉慢退出进程，
+#     放宽后才能完整观察 ~12s 的"退出未确认"窗口；
+#   - 不使用本叠加层时，也可以在默认 compose 起来后调用
+#     POST /services/collector-a/test/slow-stop {"seconds": 12}
+#     （脚本 slow_exit_test.py 会自动这样做）。
+services:
+  supervisor:
+    environment:
+      STOP_GRACE_SECONDS: "20"
+      KILL_GRACE_SECONDS: "2"
+      REAP_CONFIRM_TIMEOUT_SECONDS: "40"
+      SLOW_STOP_COLLECTOR_A_SECONDS: "12"
