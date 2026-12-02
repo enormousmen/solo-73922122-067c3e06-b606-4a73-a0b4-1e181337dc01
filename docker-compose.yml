@@ -1,0 +1,27 @@
+services:
+  dependency:
+    build:
+      context: .
+      dockerfile: dependency/Dockerfile
+    ports:
+      - "9000:9000"
+    restart: unless-stopped
+
+  supervisor:
+    build:
+      context: .
+      dockerfile: supervisor/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DEPENDENCY_URL: http://dependency:9000
+      SUPERVISOR_SELF_URL: http://127.0.0.1:8000
+      COOLDOWN_SECONDS: "15"
+      TRIAL_TIMEOUT_SECONDS: "20"
+      RESTART_DELAY_SECONDS: "1"
+      FAIL_THRESHOLD: "3"
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      - dependency
+    restart: unless-stopped
